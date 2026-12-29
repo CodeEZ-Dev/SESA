@@ -1,0 +1,625 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+  PARENT
+  ADMIN
+}
+
+enum Gender {
+  BOY
+  GIRL
+  PREFER_NOT_TO_SAY
+}
+
+enum AgeGroup {
+  EARLY_PRIMARY   // ages 5-8 (1st-3rd std)
+  UPPER_PRIMARY   // ages 9-11 (4th-6th std)
+  MIDDLE_SCHOOL   // ages 12-14 (7th-9th std)
+  HIGH_SCHOOL     // ages 15-18 (10th-12th std)
+}
+
+enum LessonType {
+  LESSON
+  PRACTICE
+  QUIZ
+  FINAL_ASSESSMENT
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_IN_THE_BLANK
+  NUMERIC
+  MATCH_FOLLOWING
+  BASIC_TYPING
+  ORDERING
+  DRAG_DROP
+  IMAGE_CHOICE
+}
+
+enum ProgressStatus {
+  LOCKED
+  AVAILABLE
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum DiamondTxType {
+  STREAK_5
+  STREAK_10
+  LESSON_COMPLETE
+  DAILY_GOAL_COMPLETE
+  ACHIEVEMENT_BONUS
+  ADMIN_ADJUSTMENT
+  DAILY_CHEST
+  CHALLENGE_COMPLETE
+  BATTLE_REWARD
+  AVATAR_PURCHASE
+}
+
+enum AvatarItemCategory {
+  CHARACTER
+  HAT
+  GLASSES
+  OUTFIT
+  AURA
+  PET
+}
+
+enum ChallengePeriod {
+  DAILY
+  WEEKLY
+}
+
+enum ChallengeMetric {
+  QUESTIONS_CORRECT
+  LESSONS_COMPLETED
+  ACTIVE_MINUTES
+  XP_EARNED
+  SUBJECT_PRACTICE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole @default(STUDENT)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile             UserProfile?
+  userSubjects        UserSubject[]
+  purchases           SubjectPurchase[]
+  progress            UserProgress[]
+  quizAttempts        QuizAttempt[]
+  diamondTransactions DiamondTransaction[]
+  dailyActivities     DailyLearningActivity[]
+  achievements        UserAchievement[]
+  passwordResets      PasswordResetToken[]
+
+  // Teacher / Parent relationships
+  assignedStudents TeacherStudent[]  @relation("TeacherToStudent")
+  assignedTeachers TeacherStudent[]  @relation("StudentToTeacher")
+  linkedChildren   ParentChildLink[] @relation("ParentToChild")
+  linkedParents    ParentChildLink[] @relation("ChildToParent")
+
+  // SESA 2.0 relations
+  userChallenges   UserChallenge[]
+  battleEntries    BattleEntry[]
+  notifications    UserNotification[]
+  sentReminders    ParentReminder[]  @relation("ParentReminders")
+  childReminders   ParentReminder[]  @relation("ChildReminders")
+  ownedAvatarItems UserAvatarItem[]
+
+  @@index([role])
+}
+
+model UserProfile {
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  dateOfBirth            DateTime?
+  ageGroup               AgeGroup?
+  gender                 Gender    @default(PREFER_NOT_TO_SAY)
+  avatarEmoji            String    @default("🦊")
+  avatarColor            String    @default("#22C55E")
+  gradeId                String?
+  dailyGoalMinutes       Int       @default(20)
+  onboardingCompleted    Boolean   @default(false)
+  diamondBalance         Int       @default(0)
+  currentStreakDays      Int       @default(0)
+  longestStreakDays      Int       @default(0)
+  lastActiveDate         String?   // YYYY-MM-DD
+  consecutiveCorrect     Int       @default(0)
+  streak5AwardedInCycle  Boolean   @default(false)
+  streak10AwardedInCycle Boolean   @default(false)
+  isMinor                Boolean   @default(true)
+  parentalConsent        Boolean   @default(false)
+  parentInviteCode       String?   @unique
+  xp                     Int       @default(0)
+  level                  Int       @default(1)
+  hearts                 Int       @default(5)
+  maxHearts              Int       @default(5)
+  heartsUpdatedAt        DateTime  @default(now())
+  learningStyle          String    @default("visual")
+  interestsJson          String    @default("[]")
+  soundEnabled           Boolean   @default(true)
+  musicEnabled           Boolean   @default(false)
+  animationsEnabled      Boolean   @default(true)
+  notificationsEnabled   Boolean   @default(true)
+  preferredLanguage      String    @default("en")
+  highContrast           Boolean   @default(false)
+  leaderboardOptIn       Boolean   @default(true)
+  lastDailyChestDate     String?
+  equippedAvatarJson     String    @default("{\"character\":\"fox\",\"hat\":\"none\",\"glasses\":\"none\",\"outfit\":\"hoodie\",\"aura\":\"classic\",\"pet\":\"none\"}")
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grade Grade? @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+
+  @@index([gradeId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model TeacherStudent {
+  id        String   @id @default(cuid())
+  teacherId String
+  studentId String
+  createdAt DateTime @default(now())
+
+  teacher User @relation("TeacherToStudent", fields: [teacherId], references: [id], onDelete: Cascade)
+  student User @relation("StudentToTeacher", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, studentId])
+  @@index([studentId])
+}
+
+model ParentChildLink {
+  id              String   @id @default(cuid())
+  parentId        String
+  childId         String
+  consentVerified Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  parent User @relation("ParentToChild", fields: [parentId], references: [id], onDelete: Cascade)
+  child  User @relation("ChildToParent", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, childId])
+  @@index([childId])
+}
+
+model Grade {
+  id        String   @id @default(cuid())
+  number    Int      @unique // 1..12
+  name      String   @unique // e.g. "3rd Standard"
+  ageGroup  AgeGroup
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profiles UserProfile[]
+  units    Unit[]
+}
+
+model Subject {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String   @unique
+  description String
+  icon        String   @default("BookOpen")
+  color       String   @default("#22C55E")
+  priceInr    Int      @default(0) // 0 = FREE
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userSubjects UserSubject[]
+  purchases    SubjectPurchase[]
+  units        Unit[]
+  battles      MultiplayerBattle[]
+}
+
+model UserSubject {
+  id        String   @id @default(cuid())
+  userId    String
+  subjectId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, subjectId])
+  @@index([subjectId])
+}
+
+model SubjectPurchase {
+  id              String         @id @default(cuid())
+  userId          String
+  subjectId       String
+  amountInr       Int
+  currency        String         @default("INR")
+  paymentProvider String         @default("DEMO")
+  transactionRef  String         @unique
+  status          PurchaseStatus @default(COMPLETED)
+  isDemo          Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, subjectId])
+}
+
+model Unit {
+  id          String   @id @default(cuid())
+  subjectId   String
+  gradeId     String
+  title       String
+  description String
+  orderIndex  Int
+  color       String   @default("#0EA5E9")
+  worldName   String   @default("Adventure World")
+  worldIcon   String   @default("Compass")
+  levelNumber Int      @default(1)
+  isBoss      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subject Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  grade   Grade    @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@unique([subjectId, gradeId, orderIndex])
+  @@index([subjectId, gradeId])
+}
+
+model Lesson {
+  id               String     @id @default(cuid())
+  unitId           String
+  title            String
+  chapterName      String     @default("Chapter 1")
+  description      String
+  lessonType       LessonType @default(LESSON)
+  orderIndex       Int
+  estimatedMinutes Int        @default(5)
+  contentJson      String     // JSON array of learning cards: { title, body, example, tip }
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  unit     Unit           @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  quizzes  Quiz[]
+  progress UserProgress[]
+
+  @@unique([unitId, orderIndex])
+  @@index([unitId])
+}
+
+model Quiz {
+  id           String   @id @default(cuid())
+  lessonId     String
+  title        String
+  description  String   @default("")
+  passingScore Int      @default(60) // percentage
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  lesson    Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@index([lessonId])
+}
+
+model Question {
+  id            String       @id @default(cuid())
+  quizId        String
+  type          QuestionType
+  prompt        String
+  optionsJson   String?      // JSON array for MCQ or pairs for MATCH_FOLLOWING
+  correctAnswer String       // JSON string or scalar string depending on type
+  explanation   String
+  hint          String?
+  language      String       @default("en") // en, ta, hi
+  orderIndex    Int          @default(1)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  quiz      Quiz               @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  responses QuestionResponse[]
+
+  @@index([quizId, orderIndex])
+}
+
+model QuizAttempt {
+  id                     String    @id @default(cuid())
+  userId                 String
+  quizId                 String
+  totalQuestions         Int
+  correctCount           Int       @default(0)
+  scorePercent           Int       @default(0)
+  diamondsEarned         Int       @default(0)
+  isCompleted            Boolean   @default(false)
+  isDynamic              Boolean   @default(false)
+  generatedQuestionsJson String?
+  startedAt              DateTime  @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz      Quiz               @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  responses QuestionResponse[]
+
+  @@index([userId, quizId])
+}
+
+model QuestionResponse {
+  id                 String   @id @default(cuid())
+  attemptId          String
+  questionId         String?
+  dynamicQuestionKey String?
+  submittedJson      String
+  isCorrect          Boolean
+  diamondsEarned     Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question?   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@unique([attemptId, dynamicQuestionKey])
+  @@index([questionId])
+}
+
+model UserProgress {
+  id               String         @id @default(cuid())
+  userId           String
+  lessonId         String
+  status           ProgressStatus @default(AVAILABLE)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  bestScorePercent Int            @default(0)
+  starsEarned      Int            @default(0)
+  timeSpentSeconds Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, status])
+}
+
+model DiamondTransaction {
+  id             String        @id @default(cuid())
+  userId         String
+  amount         Int
+  type           DiamondTxType
+  description    String
+  idempotencyKey String?       @unique
+  createdAt      DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model DailyLearningActivity {
+  id               String   @id @default(cuid())
+  userId           String
+  activityDate     String   // YYYY-MM-DD
+  activeSeconds    Int      @default(0)
+  lessonsCompleted Int      @default(0)
+  quizzesCompleted Int      @default(0)
+  goalMinutes      Int      @default(20)
+  goalCompleted    Boolean  @default(false)
+  lastHeartbeatAt  DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityDate])
+  @@index([userId, activityDate])
+}
+
+model Achievement {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  title         String
+  description   String
+  icon          String   @default("Award")
+  badgeColor    String   @default("#F59E0B")
+  diamondReward Int      @default(5)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  earnedAt      DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}
+
+model RewardConfig {
+  id                 String   @id @default("default")
+  streak5Diamonds    Int      @default(10)
+  streak10Diamonds   Int      @default(20)
+  lessonDiamonds     Int      @default(5)
+  dailyGoalDiamonds  Int      @default(10)
+  xpPerCorrect       Int      @default(10)
+  xpPerLesson        Int      @default(30)
+  dailyChestDiamonds Int      @default(5)
+  updatedAt          DateTime @updatedAt
+}
+
+model Challenge {
+  id             String          @id @default(cuid())
+  code           String          @unique
+  title          String
+  description    String
+  period         ChallengePeriod
+  metric         ChallengeMetric
+  targetCount    Int
+  subjectSlug    String?
+  rewardDiamonds Int             @default(5)
+  rewardXp       Int             @default(25)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  userChallenges UserChallenge[]
+}
+
+model UserChallenge {
+  id            String    @id @default(cuid())
+  userId        String
+  challengeId   String
+  periodKey     String    // YYYY-MM-DD for DAILY, YYYY-Www for WEEKLY
+  progressCount Int       @default(0)
+  isCompleted   Boolean   @default(false)
+  isSkipped     Boolean   @default(false)
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, challengeId, periodKey])
+  @@index([userId, periodKey])
+}
+
+model MultiplayerBattle {
+  id             String   @id @default(cuid())
+  title          String
+  description    String
+  mode           String   @default("MATH_BATTLE") // MATH_BATTLE, VOCAB_CLASH, SCIENCE_QUEST, CLASS_CHALLENGE
+  subjectId      String
+  quizId         String
+  rewardXp       Int      @default(40)
+  rewardDiamonds Int      @default(10)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  subject Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  entries BattleEntry[]
+}
+
+model BattleEntry {
+  id             String   @id @default(cuid())
+  battleId       String
+  userId         String
+  scorePercent   Int
+  correctCount   Int
+  totalQuestions Int
+  timeSeconds    Int      @default(60)
+  createdAt      DateTime @default(now())
+
+  battle MultiplayerBattle @relation(fields: [battleId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([battleId, userId])
+  @@index([battleId, scorePercent])
+}
+
+model UserNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  category  String   @default("REWARD") // REWARD, STREAK, REMINDER, SYSTEM
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ParentReminder {
+  id           String   @id @default(cuid())
+  parentId     String
+  childId      String
+  reminderTime String   @default("18:00")
+  message      String
+  isEnabled    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parent User @relation("ParentReminders", fields: [parentId], references: [id], onDelete: Cascade)
+  child  User @relation("ChildReminders", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([parentId, childId])
+}
+
+model AvatarItem {
+  id            String             @id @default(cuid())
+  code          String             @unique
+  name          String
+  description   String
+  category      AvatarItemCategory
+  priceDiamonds Int                @default(0)
+  rarity        String             @default("COMMON") // FREE, COMMON, RARE, EPIC, LEGENDARY
+  assetKey      String
+  accentColor   String             @default("#8B5CF6")
+  sortOrder     Int                @default(0)
+  isActive      Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+
+  owners UserAvatarItem[]
+}
+
+model UserAvatarItem {
+  id          String   @id @default(cuid())
+  userId      String
+  itemId      String
+  purchasedAt DateTime @default(now())
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item AvatarItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([userId])
+}
