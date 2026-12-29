@@ -1006,10 +1006,15 @@ async function main() {
   // 8. Seed Demo Users
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
+  // Admin and teacher can edit what every student sees; give them a private password when one is set.
+  const staffPasswordHash = process.env.STAFF_PASSWORD
+    ? await bcrypt.hash(process.env.STAFF_PASSWORD, 10)
+    : passwordHash;
+
   const adminUser = await prisma.user.create({
     data: {
       email: 'admin@sesa.local',
-      passwordHash,
+      passwordHash: staffPasswordHash,
       fullName: 'SESA Administrator',
       role: UserRole.ADMIN,
       profile: {
@@ -1027,7 +1032,7 @@ async function main() {
   const teacherUser = await prisma.user.create({
     data: {
       email: 'teacher@sesa.local',
-      passwordHash,
+      passwordHash: staffPasswordHash,
       fullName: 'Ms. Priya Sundaram',
       role: UserRole.TEACHER,
       profile: {
@@ -1191,8 +1196,9 @@ async function main() {
   await runV2UpgradeSeed();
 
   console.log('Seed completed successfully!');
-  console.log(`Admin: ${adminUser.email} / ${DEMO_PASSWORD}`);
-  console.log(`Teacher: ${teacherUser.email} / ${DEMO_PASSWORD}`);
+  const staffHint = process.env.STAFF_PASSWORD ? '(STAFF_PASSWORD)' : DEMO_PASSWORD;
+  console.log(`Admin: ${adminUser.email} / ${staffHint}`);
+  console.log(`Teacher: ${teacherUser.email} / ${staffHint}`);
   console.log(`Student: ${studentUser.email} / ${DEMO_PASSWORD}`);
   console.log(`Parent: ${parentUser.email} / ${DEMO_PASSWORD}`);
 }
